@@ -1,0 +1,937 @@
+cat > /mnt/user-data/outputs/posto-app.jsx << 'ENDOFFILE'
+import { useState, useEffect } from "react";
+
+/* ══════════════════════════════════════════
+   POSTO — Restaurant Kassensystem
+   Dark Mode · Orange Primary · iOS-Style
+══════════════════════════════════════════ */
+
+const C = {
+  bg:"#1C1C1E", s1:"#2C2C2E", s2:"#3A3A3C", s3:"#48484A",
+  sep:"rgba(255,255,255,0.08)",
+  orange:"#FF9500", orangeDark:"#CC7500",
+  blue:"#0A84FF", green:"#30D158", red:"#FF453A", purple:"#BF5AF2",
+  text:"#FFFFFF", sub:"rgba(235,235,245,0.6)", dim:"rgba(235,235,245,0.3)",
+};
+
+const CATS = [
+  {id:"speisen",  label:"Speisen",       icon:"🍽️", color:"#C84B11", light:"#E8571A"},
+  {id:"drinks",   label:"Getränke",      icon:"🍺", color:"#1252AA", light:"#1A6CE8"},
+  {id:"hot",      label:"Heißgetränke",  icon:"☕", color:"#6B3410", light:"#8B4A1A"},
+  {id:"desserts", label:"Desserts",      icon:"🍮", color:"#8B1FA8", light:"#AA2ACC"},
+  {id:"specials", label:"Tagesspecial",  icon:"⭐", color:"#9A7200", light:"#CFA800"},
+  {id:"spirits",  label:"Spirituosen",   icon:"🥃", color:"#1A7040", light:"#239954"},
+];
+
+const MENU = {
+  speisen:[
+    {id:101,name:"Caesar Salad",price:8.90},{id:102,name:"Tomatensuppe",price:5.50},
+    {id:103,name:"Bruschetta",price:6.50},{id:104,name:"Wiener Schnitzel",price:18.50},
+    {id:105,name:"Rinderfilet",price:28.00},{id:106,name:"Lachs gegrillt",price:19.00},
+    {id:107,name:"Pasta Carbonara",price:14.50},{id:108,name:"Burger Deluxe",price:15.00},
+    {id:109,name:"Veggie Bowl",price:13.00},{id:110,name:"Zwiebelrostbraten",price:22.00},
+    {id:111,name:"Flammkuchen",price:11.50},{id:112,name:"Currywurst+Pommes",price:9.50},
+  ],
+  drinks:[
+    {id:201,name:"Selters 0,5L",price:3.50},{id:202,name:"Apfelsaft",price:3.00},
+    {id:203,name:"Cola",price:3.50},{id:204,name:"Fanta",price:3.50},
+    {id:205,name:"Fritz Kola",price:4.00},{id:206,name:"Bier 0,5L",price:4.50},
+    {id:207,name:"Weizenbier",price:4.50},{id:208,name:"Wein Glas rot",price:5.50},
+    {id:209,name:"Wein Glas weiß",price:5.50},{id:210,name:"Sekt",price:6.00},
+    {id:211,name:"O-Saft frisch",price:4.00},{id:212,name:"Spezi",price:3.50},
+  ],
+  hot:[
+    {id:301,name:"Tasse Kaffee",price:2.80},{id:302,name:"Cappuccino",price:3.50},
+    {id:303,name:"Latte Macchiato",price:4.00},{id:304,name:"Espresso",price:2.50},
+    {id:305,name:"Doppelter Espresso",price:3.50},{id:306,name:"Earl Grey",price:3.00},
+    {id:307,name:"Frischer Minztee",price:3.50},{id:308,name:"Früchtetee",price:3.00},
+    {id:309,name:"Rooibos Vanille",price:3.00},{id:310,name:"*Heißgetränke div.",price:2.50},
+  ],
+  desserts:[
+    {id:401,name:"Tiramisu",price:6.50},{id:402,name:"Schokoladenkuchen",price:5.50},
+    {id:403,name:"NY Cheesecake",price:5.90},{id:404,name:"Panna Cotta",price:5.50},
+    {id:405,name:"Eis 3 Kugeln",price:4.50},{id:406,name:"Apfelstrudel",price:5.00},
+  ],
+  specials:[
+    {id:501,name:"Tagesgericht 1",price:12.50},{id:502,name:"Tagesgericht 2",price:13.50},
+    {id:503,name:"Tagessuppe",price:5.50},{id:504,name:"Saisonaler Salat",price:11.00},
+  ],
+  spirits:[
+    {id:601,name:"Whisky (2cl)",price:5.00},{id:602,name:"Gin Tonic",price:8.50},
+    {id:603,name:"Aperol Spritz",price:7.50},{id:604,name:"Hugo",price:7.50},
+    {id:605,name:"Longdrink",price:8.00},{id:606,name:"Schnaps (2cl)",price:3.50},
+  ],
+};
+
+const T_LAYOUT = [
+  {id:14,x:8, y:5.5,seats:1},{id:15,x:24,y:5.5,seats:1},
+  {id:16,x:40,y:5.5,seats:1},{id:17,x:56,y:5.5,seats:1},
+  {id:1, x:17,y:27, seats:4},{id:2, x:63,y:27, seats:4},
+  {id:3, x:17,y:55, seats:4},{id:4, x:63,y:55, seats:4},
+  {id:5, x:38,y:76, seats:4},{id:6, x:85,y:40, seats:2},
+];
+
+const fmt = (n) => n.toFixed(2).replace(".",",") + " €";
+
+/* ── SVG Table with Chairs ── */
+function TableSVG({id, seats, status, amount}) {
+  const isBar = seats === 1;
+  const W = isBar ? 44 : seats === 2 ? 80 : 100;
+  const H = isBar ? 44 : 64;
+  const CW = 17, CH = 11, GAP = 3, PAD = isBar ? 4 : CH + GAP + 6;
+  const fill = status==="occupied" ? "#0A84FF" : status==="reserved" ? "#FF9500" : "#3A3A3C";
+  const cFill = status==="occupied" ? "#075ABF" : status==="reserved" ? "#CC7500" : "#2C2C2E";
+
+  let chairs = [];
+  if (!isBar) {
+    const base = [
+      {x:W/4-CW/2, y:-CH-GAP, w:CW, h:CH},
+      {x:3*W/4-CW/2, y:-CH-GAP, w:CW, h:CH},
+      {x:W/4-CW/2, y:H+GAP, w:CW, h:CH},
+      {x:3*W/4-CW/2, y:H+GAP, w:CW, h:CH},
+    ];
+    chairs = seats === 2 ? [base[0], base[2]] : base;
+  }
+
+  if (isBar) {
+    const S = H + 8;
+    return (
+      <svg width={S} height={S} viewBox={`-4 -4 ${S} ${S}`} style={{display:"block"}}>
+        <circle cx={H/2} cy={H/2} r={H/2} fill={fill}/>
+        <text x={H/2} y={H/2} textAnchor="middle" dominantBaseline="middle"
+          fill="white" fontSize={15} fontWeight="bold" fontFamily="-apple-system,sans-serif">{id}</text>
+      </svg>
+    );
+  }
+  const svgW = W + PAD*2, svgH = H + PAD*2;
+  return (
+    <svg width={svgW} height={svgH} viewBox={`${-PAD} ${-PAD} ${svgW} ${svgH}`} style={{display:"block"}}>
+      {chairs.map((c,i) => <rect key={i} x={c.x} y={c.y} width={c.w} height={c.h} rx={3} fill={cFill}/>)}
+      <rect x={0} y={0} width={W} height={H} rx={10} fill={fill}/>
+      <text x={W/2} y={H/2-(amount>0?7:0)} textAnchor="middle" dominantBaseline="middle"
+        fill="white" fontSize={22} fontWeight="bold" fontFamily="-apple-system,sans-serif">{id}</text>
+      {amount > 0 && (
+        <text x={W/2} y={H/2+11} textAnchor="middle" dominantBaseline="middle"
+          fill="rgba(255,255,255,0.82)" fontSize={11} fontFamily="-apple-system,sans-serif">
+          {amount.toFixed(2).replace(".",",")}€
+        </text>
+      )}
+    </svg>
+  );
+}
+
+/* ══════════ MAIN APP ══════════ */
+export default function App() {
+  const [tables, setTables] = useState(() => {
+    const t = {};
+    T_LAYOUT.forEach(tl => { t[tl.id] = {status:"free", orders:[], guestName:"", openedAt:null}; });
+    return t;
+  });
+  const [screen, setScreen] = useState("floor");
+  const [tid, setTid] = useState(null);
+  const [catPage, setCatPage] = useState("cats");
+  const [cat, setCat] = useState(null);
+  const [pending, setPending] = useState([]);
+  const [history, setHistory] = useState([]);
+  const [toast, setToast] = useState(null);
+  const [tableMenu, setTableMenu] = useState(null);
+  const [resModal, setResModal] = useState(null);
+  const [resName, setResName] = useState("");
+  const [tip, setTip] = useState(0);
+  const [now, setNow] = useState(new Date());
+
+  useEffect(() => {
+    const iv = setInterval(() => setNow(new Date()), 30000);
+    return () => clearInterval(iv);
+  }, []);
+
+  const toast2 = (m) => { setToast(m); setTimeout(() => setToast(null), 2200); };
+
+  const savedOrders = tid ? tables[tid].orders : [];
+  const savedTotal = savedOrders.reduce((s,i) => s + i.price*i.qty, 0);
+  const pendingTotal = pending.reduce((s,i) => s + i.price*i.qty, 0);
+  const activeCatData = cat ? CATS.find(c => c.id === cat) : null;
+
+  const openOrder = (id) => {
+    setTid(id); setScreen("order");
+    setCatPage("cats"); setCat(null);
+    setPending([]); setTip(0);
+    setTableMenu(null);
+  };
+
+  const openPay = (id) => {
+    setTid(id); setScreen("pay");
+    setTip(0); setTableMenu(null);
+  };
+
+  const addItem = (item) => {
+    setPending(prev => {
+      const ex = prev.find(i => i.id === item.id);
+      if (ex) return prev.map(i => i.id===item.id ? {...i,qty:i.qty+1} : i);
+      return [...prev, {...item, qty:1}];
+    });
+  };
+
+  const removePending = (itemId) => {
+    setPending(prev => prev.map(i => i.id===itemId ? {...i,qty:i.qty-1} : i).filter(i => i.qty > 0));
+  };
+
+  const saveOrder = () => {
+    if (!pending.length) { toast2("Keine Artikel ausgewählt"); return; }
+    setTables(prev => {
+      const t = {...prev[tid], orders:[...prev[tid].orders]};
+      pending.forEach(pi => {
+        const ex = t.orders.find(o => o.id === pi.id);
+        if (ex) t.orders = t.orders.map(o => o.id===pi.id ? {...o,qty:o.qty+pi.qty} : o);
+        else t.orders = [...t.orders, {...pi}];
+      });
+      t.status = "occupied";
+      if (!t.openedAt) t.openedAt = Date.now();
+      return {...prev, [tid]: t};
+    });
+    toast2("✓ Bestellung gespeichert");
+    setPending([]); setScreen("floor"); setTid(null);
+  };
+
+  const payTable = (method) => {
+    setHistory(prev => [{
+      tableId:tid, orders:savedOrders, total:savedTotal, tip, method,
+      paidAt: new Date().toLocaleString("de-DE"),
+    }, ...prev]);
+    setTables(prev => ({...prev, [tid]: {status:"free",orders:[],guestName:"",openedAt:null}}));
+    toast2(`✓ Tisch ${tid} — ${fmt(savedTotal+tip)} (${method})`);
+    setScreen("floor"); setTid(null); setTip(0);
+  };
+
+  const reserveTable = () => {
+    if (!resName.trim()) return;
+    setTables(prev => ({...prev, [resModal]: {...prev[resModal], status:"reserved", guestName:resName.trim()}}));
+    toast2(`Tisch ${resModal} reserviert für ${resName}`);
+    setResModal(null); setResName("");
+  };
+
+  const cancelRes = (id) => {
+    setTables(prev => ({...prev, [id]: {...prev[id], status:"free", guestName:""}}));
+    toast2("Reservierung aufgehoben"); setTableMenu(null);
+  };
+
+  const counts = {
+    free: Object.values(tables).filter(t => t.status==="free").length,
+    occ:  Object.values(tables).filter(t => t.status==="occupied").length,
+    res:  Object.values(tables).filter(t => t.status==="reserved").length,
+  };
+  const openTotal = Object.keys(tables).reduce((s,id) =>
+    s + tables[id].orders.reduce((ss,o) => ss + o.price*o.qty, 0), 0);
+  const dayTotal = history.reduce((s,h) => s + h.total + h.tip, 0);
+
+  const tMenuTable = tableMenu ? tables[tableMenu] : null;
+  const tMenuAmt = tableMenu ? tables[tableMenu].orders.reduce((s,o) => s+o.price*o.qty, 0) : 0;
+
+  return (
+    <div style={{
+      background:C.bg, minHeight:"100vh", display:"flex", flexDirection:"column",
+      maxWidth:480, margin:"0 auto", position:"relative", overflow:"hidden",
+      fontFamily:"-apple-system,'SF Pro Text',HelveticaNeue,Arial,sans-serif",
+      color:C.text,
+    }}>
+
+      {/* ── HEADER ── */}
+      <div style={{
+        display:"flex", justifyContent:"space-between", alignItems:"center",
+        padding:"14px 18px 10px",
+        borderBottom:`0.5px solid ${C.sep}`,
+        background:C.bg, position:"sticky", top:0, zIndex:60,
+        flexShrink:0,
+      }}>
+        <div style={{display:"flex", alignItems:"center", gap:10}}>
+          <div style={{
+            width:36, height:36, borderRadius:10, background:C.orange,
+            display:"flex", alignItems:"center", justifyContent:"center",
+            fontSize:18,
+          }}>🍴</div>
+          <div>
+            <div style={{fontSize:20, fontWeight:800, letterSpacing:-0.5, color:C.orange}}>POSTO</div>
+            <div style={{fontSize:9, color:C.dim, letterSpacing:2, marginTop:-1}}>KASSENSYSTEM</div>
+          </div>
+        </div>
+        <div style={{
+          background:C.s1, borderRadius:10, padding:"6px 12px", textAlign:"right",
+        }}>
+          <div style={{fontSize:16, fontWeight:700}}>
+            {now.toLocaleTimeString("de-DE",{hour:"2-digit",minute:"2-digit"})}
+          </div>
+          <div style={{fontSize:10, color:C.dim}}>
+            {now.toLocaleDateString("de-DE",{weekday:"short",day:"numeric",month:"short"})}
+          </div>
+        </div>
+      </div>
+
+      {/* ── TOAST ── */}
+      {toast && (
+        <div style={{
+          position:"fixed", top:68, left:"50%", transform:"translateX(-50%)",
+          background:"rgba(28,28,30,0.97)", border:`0.5px solid ${C.s3}`,
+          backdropFilter:"blur(16px)", padding:"10px 22px", borderRadius:14,
+          fontSize:14, fontWeight:500, zIndex:1000, whiteSpace:"nowrap",
+          boxShadow:"0 6px 28px rgba(0,0,0,0.5)", pointerEvents:"none",
+        }}>
+          {toast}
+        </div>
+      )}
+
+      {/* ── TABLE ACTION SHEET ── */}
+      {tableMenu && (
+        <div style={{
+          position:"fixed", inset:0, background:"rgba(0,0,0,0.55)",
+          zIndex:400, display:"flex", flexDirection:"column", justifyContent:"flex-end",
+          alignItems:"center",
+        }} onClick={() => setTableMenu(null)}>
+          <div style={{
+            background:C.s1, borderRadius:"20px 20px 0 0",
+            width:"100%", maxWidth:480, padding:"6px 16px 40px",
+          }} onClick={e => e.stopPropagation()}>
+            <div style={{width:40, height:4, background:C.s3, borderRadius:2, margin:"10px auto 16px"}}/>
+            <div style={{
+              fontWeight:700, fontSize:16, marginBottom:4,
+              display:"flex", justifyContent:"space-between", alignItems:"center",
+            }}>
+              <span>Tisch {tableMenu}</span>
+              {tMenuTable?.status==="occupied" && (
+                <span style={{fontSize:14, color:C.orange}}>{fmt(tMenuAmt)}</span>
+              )}
+              {tMenuTable?.status==="reserved" && (
+                <span style={{fontSize:13, color:C.orange}}>
+                  {tMenuTable.guestName}
+                </span>
+              )}
+            </div>
+            <div style={{fontSize:11, color:C.dim, marginBottom:14}}>
+              {T_LAYOUT.find(t=>t.id===tableMenu)?.seats} Plätze ·&nbsp;
+              {tMenuTable?.status==="free"?"Frei":tMenuTable?.status==="occupied"?"Besetzt":"Reserviert"}
+            </div>
+
+            {(tMenuTable?.status==="free"||tMenuTable?.status==="reserved") && (
+              <ActionBtn icon="📋" label="Bestellen" sub="Neue Bestellung aufnehmen"
+                color={C.blue} onClick={() => openOrder(tableMenu)}/>
+            )}
+            {tMenuTable?.status==="occupied" && (
+              <ActionBtn icon="📋" label="Nachbestellen" sub="Weitere Artikel hinzufügen"
+                color={C.blue} onClick={() => openOrder(tableMenu)}/>
+            )}
+            {tMenuTable?.status==="occupied" && (
+              <ActionBtn icon="💳" label="Bezahlen" sub={`Gesamt: ${fmt(tMenuAmt)}`}
+                color={C.green} onClick={() => openPay(tableMenu)}/>
+            )}
+            {tMenuTable?.status==="free" && (
+              <ActionBtn icon="📅" label="Reservieren" sub="Tisch für Gast reservieren"
+                color={C.orange} onClick={() => { setResModal(tableMenu); setTableMenu(null); }}/>
+            )}
+            {tMenuTable?.status==="reserved" && (
+              <ActionBtn icon="✕" label="Reservierung aufheben" sub={tMenuTable.guestName}
+                color={C.red} onClick={() => cancelRes(tableMenu)}/>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* ── RESERVE MODAL ── */}
+      {resModal && (
+        <div style={{
+          position:"fixed", inset:0, background:"rgba(0,0,0,0.6)",
+          zIndex:500, display:"flex", flexDirection:"column", justifyContent:"flex-end", alignItems:"center",
+        }} onClick={() => { setResModal(null); setResName(""); }}>
+          <div style={{
+            background:C.s1, borderRadius:"20px 20px 0 0",
+            width:"100%", maxWidth:480, padding:"6px 16px 40px",
+          }} onClick={e => e.stopPropagation()}>
+            <div style={{width:40,height:4,background:C.s3,borderRadius:2,margin:"10px auto 20px"}}/>
+            <div style={{fontWeight:700, fontSize:16, marginBottom:16}}>
+              Tisch {resModal} reservieren
+            </div>
+            <input
+              value={resName}
+              onChange={e => setResName(e.target.value)}
+              onKeyDown={e => e.key==="Enter" && reserveTable()}
+              placeholder="Name des Gastes"
+              autoFocus
+              style={{
+                width:"100%", padding:"14px 16px", borderRadius:12,
+                background:C.s2, border:`0.5px solid ${C.sep}`,
+                color:"#fff", fontSize:16,
+                fontFamily:"-apple-system,sans-serif",
+                boxSizing:"border-box", outline:"none", marginBottom:12,
+              }}
+            />
+            <button onClick={reserveTable} style={{
+              width:"100%", padding:"14px", borderRadius:12, border:"none",
+              background:C.orange, color:"#000", fontSize:16, fontWeight:700,
+              cursor:"pointer", fontFamily:"inherit",
+            }}>
+              Reservieren
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* ────────── MAIN CONTENT ────────── */}
+      <div style={{flex:1, overflowY:"auto", paddingBottom:80}}>
+
+        {/* ══ FLOOR ══ */}
+        {screen==="floor" && (
+          <div>
+            {/* Stats */}
+            <div style={{display:"flex", borderBottom:`0.5px solid ${C.sep}`}}>
+              {[
+                {l:"Frei",    v:counts.free, c:"#30D158"},
+                {l:"Besetzt", v:counts.occ,  c:"#0A84FF"},
+                {l:"Reserv.", v:counts.res,  c:"#FF9500"},
+                {l:"Offen",   v:fmt(openTotal).replace(" €","€"), c:C.text, sm:true},
+              ].map((s,i) => (
+                <div key={i} style={{
+                  flex:1, padding:"10px 4px", textAlign:"center",
+                  background:C.s1, borderRight:i<3?`0.5px solid ${C.sep}`:"none",
+                }}>
+                  <div style={{fontSize:i===3?11:18, fontWeight:700, color:s.c, lineHeight:1}}>
+                    {s.v}
+                  </div>
+                  <div style={{fontSize:9.5, color:C.dim, marginTop:2}}>{s.l}</div>
+                </div>
+              ))}
+            </div>
+
+            {/* Floor plan */}
+            <div style={{
+              position:"relative", background:"#242426",
+              margin:"10px", borderRadius:16, overflow:"hidden",
+              aspectRatio:"0.78",
+            }}>
+              {/* Dot grid */}
+              <div style={{
+                position:"absolute", inset:0,
+                backgroundImage:"radial-gradient(circle,rgba(255,255,255,0.1) 1px,transparent 1px)",
+                backgroundSize:"22px 22px",
+              }}/>
+              {/* BAR label */}
+              <div style={{
+                position:"absolute", left:"3.5%", top:"1.5%",
+                background:"rgba(28,28,30,0.9)", borderRadius:7,
+                padding:"5px 14px",
+                display:"flex", justifyContent:"space-between", alignItems:"center",
+                width:"65%",
+              }}>
+                <span style={{fontSize:11, fontWeight:700, letterSpacing:3, color:C.sub}}>BAR</span>
+                <span style={{fontSize:9, color:C.dim}}>1000</span>
+              </div>
+              {/* Decor */}
+              <div style={{position:"absolute", right:"2%", bottom:"2.5%", fontSize:24, opacity:0.55}}>🌿</div>
+              <div style={{position:"absolute", right:"14%", bottom:"2%", fontSize:18, opacity:0.35}}>🌱</div>
+              {/* Tables */}
+              {T_LAYOUT.map(tl => {
+                const t = tables[tl.id];
+                const amt = t.orders.reduce((s,o) => s+o.price*o.qty, 0);
+                return (
+                  <div key={tl.id}
+                    onClick={() => setTableMenu(tl.id)}
+                    style={{
+                      position:"absolute", left:tl.x+"%", top:tl.y+"%",
+                      transform:"translate(-50%,-50%)", cursor:"pointer",
+                      transition:"transform 0.1s",
+                    }}>
+                    <TableSVG id={tl.id} seats={tl.seats} status={t.status} amount={amt}/>
+                    {t.status==="reserved" && t.guestName && (
+                      <div style={{
+                        position:"absolute", bottom:-16, left:"50%",
+                        transform:"translateX(-50%)",
+                        fontSize:9, color:"#FF9500", whiteSpace:"nowrap", fontWeight:500,
+                      }}>{t.guestName}</div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Legend */}
+            <div style={{
+              padding:"0 12px 10px",
+              display:"flex", justifyContent:"space-between", alignItems:"center",
+            }}>
+              <div style={{display:"flex", gap:14}}>
+                {[["#3A3A3C","Frei"],["#0A84FF","Besetzt"],["#FF9500","Reserviert"]].map(([c,l]) => (
+                  <div key={l} style={{display:"flex", alignItems:"center", gap:5, fontSize:10, color:C.dim}}>
+                    <div style={{width:9, height:9, borderRadius:2, background:c}}/>
+                    {l}
+                  </div>
+                ))}
+              </div>
+              <button
+                onClick={() => {
+                  const f = T_LAYOUT.find(t => tables[t.id].status==="free");
+                  if (f) setResModal(f.id);
+                }}
+                style={{
+                  padding:"5px 12px", borderRadius:8, border:"none",
+                  background:"rgba(255,149,0,0.14)", color:C.orange,
+                  fontSize:12, cursor:"pointer", fontFamily:"inherit", fontWeight:500,
+                }}>
+                + Reservierung
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* ══ ORDER ══ */}
+        {screen==="order" && tid && (
+          <div style={{display:"flex", flexDirection:"column", minHeight:"calc(100vh - 140px)"}}>
+            {/* Order header */}
+            <div style={{
+              display:"flex", justifyContent:"space-between", alignItems:"center",
+              padding:"10px 14px",
+              borderBottom:`0.5px solid ${C.sep}`,
+              background:C.s1, flexShrink:0,
+            }}>
+              <button onClick={() => {
+                if (catPage==="items") { setCatPage("cats"); setCat(null); }
+                else { setPending([]); setScreen("floor"); setTid(null); }
+              }} style={{
+                padding:"6px 12px", borderRadius:8, border:"none",
+                background:C.s2, color:C.sub, cursor:"pointer",
+                fontSize:14, fontFamily:"inherit",
+              }}>
+                {catPage==="items" ? "← Zurück" : "Abbrechen"}
+              </button>
+              <div style={{fontWeight:600, fontSize:16, color:C.text}}>
+                {catPage==="cats" ? `Tisch ${tid}` : activeCatData?.label}
+              </div>
+              <div style={{
+                padding:"5px 10px", borderRadius:8,
+                background:"rgba(255,149,0,0.15)", color:C.orange, fontSize:12, fontWeight:600,
+              }}>
+                T {tid}
+              </div>
+            </div>
+
+            {/* Content */}
+            <div style={{flex:1, overflowY:"auto", padding:"10px 10px 0"}}>
+              {catPage==="cats" ? (
+                <>
+                  {/* Existing orders summary */}
+                  {savedOrders.length > 0 && (
+                    <div style={{
+                      background:C.s1, borderRadius:12, padding:"10px 14px", marginBottom:10,
+                    }}>
+                      <div style={{fontSize:11, color:C.dim, fontWeight:600, letterSpacing:1, marginBottom:8}}>
+                        OFFENE BESTELLUNG
+                      </div>
+                      {savedOrders.map(o => (
+                        <div key={o.id} style={{
+                          display:"flex", justifyContent:"space-between",
+                          fontSize:13, padding:"2px 0",
+                        }}>
+                          <span>{o.qty}× {o.name}</span>
+                          <span style={{color:C.sub}}>{fmt(o.qty*o.price)}</span>
+                        </div>
+                      ))}
+                      <div style={{
+                        borderTop:`0.5px solid ${C.sep}`, marginTop:8, paddingTop:8,
+                        display:"flex", justifyContent:"space-between",
+                        fontSize:14, fontWeight:700,
+                      }}>
+                        <span>Gesamt</span>
+                        <span style={{color:C.orange}}>{fmt(savedTotal)}</span>
+                      </div>
+                    </div>
+                  )}
+                  {/* Category grid */}
+                  <div style={{display:"grid", gridTemplateColumns:"repeat(3,1fr)", gap:8}}>
+                    {CATS.map(c => (
+                      <button key={c.id}
+                        onClick={() => { setCat(c.id); setCatPage("items"); }}
+                        style={{
+                          background:`linear-gradient(145deg,${c.light},${c.color})`,
+                          border:"none", borderRadius:12,
+                          padding:"14px 8px 12px", cursor:"pointer",
+                          display:"flex", flexDirection:"column",
+                          alignItems:"center", justifyContent:"center",
+                          gap:7, minHeight:88,
+                        }}>
+                        <span style={{fontSize:26}}>{c.icon}</span>
+                        <span style={{fontSize:12, fontWeight:600, color:"#fff", textAlign:"center", lineHeight:1.2}}>
+                          {c.label}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                </>
+              ) : (
+                /* Items grid */
+                <div style={{display:"grid", gridTemplateColumns:"repeat(3,1fr)", gap:8}}>
+                  {(MENU[cat]||[]).map(item => {
+                    const inP = pending.find(i => i.id===item.id);
+                    return (
+                      <button key={item.id}
+                        onClick={() => addItem(item)}
+                        style={{
+                          background:activeCatData?.color||C.s2,
+                          border:inP ? "2.5px solid rgba(255,255,255,0.55)" : "2.5px solid transparent",
+                          borderRadius:12, padding:"10px 7px",
+                          cursor:"pointer", position:"relative",
+                          display:"flex", flexDirection:"column",
+                          alignItems:"center", justifyContent:"space-between",
+                          minHeight:78,
+                        }}>
+                        {inP && (
+                          <div style={{
+                            position:"absolute", top:5, right:5,
+                            background:"#fff", color:"#000",
+                            width:19, height:19, borderRadius:10,
+                            fontSize:11, fontWeight:800,
+                            display:"flex", alignItems:"center", justifyContent:"center",
+                          }}>{inP.qty}</div>
+                        )}
+                        <span style={{
+                          fontSize:12, fontWeight:600, color:"#fff",
+                          textAlign:"center", lineHeight:1.25, flex:1,
+                          display:"flex", alignItems:"center",
+                        }}>{item.name}</span>
+                        <span style={{fontSize:11, color:"rgba(255,255,255,0.8)", marginTop:5}}>
+                          {fmt(item.price)}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+              <div style={{height:12}}/>
+            </div>
+
+            {/* Bottom bar */}
+            <div style={{flexShrink:0, background:C.s1, borderTop:`0.5px solid ${C.sep}`, padding:"8px 10px 14px"}}>
+              {pending.length > 0 ? (
+                <>
+                  <div style={{
+                    display:"flex", gap:6, overflowX:"auto", marginBottom:8, paddingBottom:2,
+                  }}>
+                    {pending.map(item => (
+                      <div key={item.id}
+                        onClick={() => removePending(item.id)}
+                        style={{
+                          flexShrink:0, background:C.orange, borderRadius:10,
+                          padding:"6px 10px", display:"flex", alignItems:"center", gap:6,
+                          cursor:"pointer",
+                        }}>
+                        <div style={{
+                          background:"rgba(0,0,0,0.22)", borderRadius:7,
+                          width:20, height:20, flexShrink:0,
+                          display:"flex", alignItems:"center", justifyContent:"center",
+                          fontSize:11, fontWeight:800, color:"#fff",
+                        }}>{item.qty}</div>
+                        <span style={{fontSize:12, color:"#000", fontWeight:600, whiteSpace:"nowrap"}}>
+                          {item.name}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                  <button onClick={saveOrder} style={{
+                    width:"100%", padding:"13px", borderRadius:12, border:"none",
+                    background:C.orange, color:"#000", fontSize:15,
+                    fontWeight:700, cursor:"pointer", fontFamily:"inherit",
+                  }}>
+                    ✓ Speichern &nbsp;·&nbsp; {fmt(pendingTotal)}
+                  </button>
+                </>
+              ) : (
+                <button onClick={() => { setScreen("floor"); setTid(null); }} style={{
+                  width:"100%", padding:"13px", borderRadius:12, border:"none",
+                  background:C.s2, color:C.sub, fontSize:15,
+                  fontWeight:600, cursor:"pointer", fontFamily:"inherit",
+                }}>
+                  Fertig
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* ══ PAYMENT ══ */}
+        {screen==="pay" && tid && (
+          <div>
+            <div style={{
+              display:"flex", justifyContent:"space-between", alignItems:"center",
+              padding:"10px 16px", borderBottom:`0.5px solid ${C.sep}`, background:C.s1,
+            }}>
+              <button onClick={() => { setScreen("order"); setCatPage("cats"); }} style={{
+                padding:"6px 12px", borderRadius:8, border:"none",
+                background:C.s2, color:C.sub, cursor:"pointer", fontSize:14, fontFamily:"inherit",
+              }}>Zurück</button>
+              <div style={{fontWeight:800, fontSize:20, color:C.orange}}>
+                {fmt(savedTotal+tip)}
+              </div>
+              <div style={{fontSize:12, color:C.dim}}>T {tid}</div>
+            </div>
+
+            <div style={{padding:"12px 14px"}}>
+              {/* Order list */}
+              <div style={{fontSize:11, color:C.dim, letterSpacing:1, marginBottom:8}}>BESTELLUNG</div>
+              <div style={{background:C.s1, borderRadius:12, overflow:"hidden", marginBottom:14}}>
+                {savedOrders.map((o,i) => (
+                  <div key={o.id} style={{
+                    display:"flex", justifyContent:"space-between",
+                    padding:"10px 14px",
+                    borderBottom:i<savedOrders.length-1?`0.5px solid ${C.sep}`:"none",
+                  }}>
+                    <div>
+                      <div style={{fontSize:14, fontWeight:600}}>{o.name}</div>
+                      <div style={{fontSize:11, color:C.dim, marginTop:2}}>
+                        PLU: {o.id} &nbsp;·&nbsp; {o.qty} × {fmt(o.price)}
+                      </div>
+                    </div>
+                    <div style={{fontSize:14, fontWeight:700, color:C.text, paddingLeft:12}}>
+                      {fmt(o.qty*o.price)}
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              <div style={{
+                display:"flex", justifyContent:"space-between",
+                fontSize:14, color:C.sub, marginBottom:14, padding:"0 2px",
+              }}>
+                <span>Zwischensumme</span>
+                <span>{fmt(savedTotal)}</span>
+              </div>
+
+              {/* Tip */}
+              <div style={{marginBottom:14}}>
+                <div style={{fontSize:11, color:C.dim, letterSpacing:1, marginBottom:8}}>TRINKGELD</div>
+                <div style={{display:"flex", gap:8}}>
+                  {[0,5,10,15].map(pct => {
+                    const t = Math.round(savedTotal*pct)/100;
+                    return (
+                      <button key={pct} onClick={() => setTip(t)} style={{
+                        flex:1, padding:"9px 4px", borderRadius:10, border:"none",
+                        background:tip===t?C.orange:C.s1,
+                        color:tip===t?"#000":C.sub,
+                        fontSize:13, fontWeight:600, cursor:"pointer", fontFamily:"inherit",
+                      }}>
+                        {pct===0?"Kein":pct+"%"}
+                      </button>
+                    );
+                  })}
+                </div>
+                {tip > 0 && (
+                  <div style={{fontSize:12, color:C.orange, marginTop:6, textAlign:"right"}}>
+                    + {fmt(tip)} Trinkgeld
+                  </div>
+                )}
+              </div>
+
+              {/* Total */}
+              <div style={{
+                display:"flex", justifyContent:"space-between",
+                padding:"12px 0", borderTop:`0.5px solid ${C.sep}`,
+                fontSize:18, fontWeight:800, marginBottom:16,
+              }}>
+                <span>Gesamt</span>
+                <span style={{color:C.orange}}>{fmt(savedTotal+tip)}</span>
+              </div>
+
+              {/* Payment buttons */}
+              <div style={{fontSize:11, color:C.dim, letterSpacing:1, marginBottom:10}}>ZAHLUNGSART</div>
+              <div style={{display:"grid", gridTemplateColumns:"1fr 1fr", gap:8}}>
+                {[
+                  {id:"Bar",         icon:"💵", label:"Bar",         color:C.green},
+                  {id:"Kreditkarte", icon:"💳", label:"Kreditkarte", color:C.blue},
+                  {id:"EC-Karte",    icon:"🏧", label:"EC-Karte",    color:"#5AC8FA"},
+                  {id:"Bon",         icon:"🧾", label:"Bon/Gutschein",color:C.orange},
+                ].map(m => (
+                  <button key={m.id} onClick={() => payTable(m.id)} style={{
+                    padding:"14px", borderRadius:14, border:"none",
+                    background:C.s1, cursor:"pointer",
+                    display:"flex", alignItems:"center", gap:10, fontFamily:"inherit",
+                  }}>
+                    <div style={{
+                      width:40, height:40, borderRadius:11,
+                      background:m.color+"22",
+                      display:"flex", alignItems:"center", justifyContent:"center",
+                      fontSize:20, flexShrink:0,
+                    }}>{m.icon}</div>
+                    <div style={{textAlign:"left"}}>
+                      <div style={{fontSize:14, fontWeight:600, color:C.text}}>{m.label}</div>
+                      <div style={{fontSize:11, color:C.sub}}>{fmt(savedTotal+tip)}</div>
+                    </div>
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* ══ REPORTS ══ */}
+        {screen==="reports" && (
+          <div style={{padding:"14px 14px 20px"}}>
+            {/* Hero total */}
+            <div style={{
+              background:`linear-gradient(135deg,${C.orange},#FF6B00)`,
+              borderRadius:18, padding:"22px 22px", marginBottom:14,
+            }}>
+              <div style={{fontSize:12, fontWeight:600, color:"rgba(0,0,0,0.5)", letterSpacing:1}}>
+                TAGESUMSATZ
+              </div>
+              <div style={{fontSize:36, fontWeight:800, color:"#000", lineHeight:1.1, marginTop:4}}>
+                {fmt(dayTotal)}
+              </div>
+              <div style={{fontSize:12, color:"rgba(0,0,0,0.55)", marginTop:6}}>
+                {history.length} Abrechnung{history.length!==1?"en":""}
+              </div>
+            </div>
+
+            {/* Stats grid */}
+            <div style={{display:"grid", gridTemplateColumns:"1fr 1fr", gap:8, marginBottom:14}}>
+              {[
+                {l:"Ø Bon-Wert",          v:history.length ? fmt(dayTotal/history.length) : fmt(0)},
+                {l:"Trinkgeld gesamt",     v:fmt(history.reduce((s,h)=>s+h.tip,0))},
+                {l:"Bar-Zahlungen",        v:`${history.filter(h=>h.method==="Bar").length} Bons`},
+                {l:"Kartenzahlungen",      v:`${history.filter(h=>h.method!=="Bar").length} Bons`},
+              ].map((s,i) => (
+                <div key={i} style={{background:C.s1, borderRadius:12, padding:"14px 14px"}}>
+                  <div style={{fontSize:11, color:C.dim, marginBottom:4}}>{s.l}</div>
+                  <div style={{fontSize:16, fontWeight:700}}>{s.v}</div>
+                </div>
+              ))}
+            </div>
+
+            {/* History list */}
+            {history.length === 0 ? (
+              <div style={{
+                textAlign:"center", padding:"48px 0",
+                color:C.dim, fontSize:14,
+              }}>
+                <div style={{fontSize:42, marginBottom:12}}>🧾</div>
+                Noch keine Abrechnungen heute
+              </div>
+            ) : (
+              <>
+                <div style={{fontSize:11, color:C.dim, letterSpacing:1, marginBottom:10}}>
+                  ABRECHNUNGEN
+                </div>
+                {history.map((h,i) => (
+                  <div key={i} style={{
+                    background:C.s1, borderRadius:14, padding:"12px 14px", marginBottom:8,
+                  }}>
+                    <div style={{
+                      display:"flex", justifyContent:"space-between", marginBottom:7,
+                    }}>
+                      <div style={{display:"flex", alignItems:"center", gap:8}}>
+                        <span style={{fontWeight:700, fontSize:15}}>Tisch {h.tableId}</span>
+                        <span style={{
+                          fontSize:11, fontWeight:600, padding:"2px 7px", borderRadius:6,
+                          background:h.method==="Bar"?"rgba(48,209,88,0.15)":"rgba(10,132,255,0.15)",
+                          color:h.method==="Bar"?C.green:C.blue,
+                        }}>{h.method}</span>
+                      </div>
+                      <div style={{textAlign:"right"}}>
+                        <div style={{fontWeight:700, color:C.orange}}>{fmt(h.total+h.tip)}</div>
+                        <div style={{fontSize:10, color:C.dim}}>{h.paidAt}</div>
+                      </div>
+                    </div>
+                    <div style={{
+                      fontSize:12, color:C.sub, lineHeight:1.7,
+                      borderTop:`0.5px solid ${C.sep}`, paddingTop:7,
+                    }}>
+                      {h.orders.map(o => `${o.qty}× ${o.name}`).join("  ·  ")}
+                    </div>
+                  </div>
+                ))}
+              </>
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* ── BOTTOM NAV ── */}
+      <div style={{
+        position:"fixed", bottom:0, left:"50%", transform:"translateX(-50%)",
+        width:"100%", maxWidth:480,
+        background:"rgba(28,28,30,0.94)", backdropFilter:"blur(24px)",
+        borderTop:`0.5px solid ${C.sep}`,
+        display:"flex", zIndex:100, paddingBottom:4,
+      }}>
+        {[
+          {id:"floor",   iconOff:"⊞", iconOn:"⊞", label:"Tische"},
+          {id:"order",   iconOff:"≡", iconOn:"≡", label:"Bestellen", off:!tid},
+          {id:"pay",     iconOff:"💳",iconOn:"💳", label:"Bezahlen",  off:!tid||!savedOrders.length},
+          {id:"reports", iconOff:"↗", iconOn:"↗", label:"Berichte"},
+        ].map(tab => {
+          const active = screen===tab.id;
+          return (
+            <button key={tab.id}
+              disabled={tab.off}
+              onClick={() => {
+                if (tab.off) return;
+                if (tab.id==="order" && tid) { setCatPage("cats"); setScreen("order"); }
+                else if (tab.id==="pay" && tid) setScreen("pay");
+                else if (tab.id==="floor") { setScreen("floor"); setTid(null); setPending([]); }
+                else if (tab.id==="reports") { setScreen("reports"); }
+              }}
+              style={{
+                flex:1, padding:"8px 0 10px", border:"none",
+                background:"transparent", cursor:tab.off?"default":"pointer",
+                display:"flex", flexDirection:"column", alignItems:"center", gap:3,
+                opacity:tab.off ? 0.3 : 1,
+              }}>
+              <div style={{
+                width:30, height:30, borderRadius:9,
+                background:active?C.orange:"transparent",
+                display:"flex", alignItems:"center", justifyContent:"center",
+                fontSize:active?14:16,
+                color:active?"#000":"rgba(235,235,245,0.55)",
+                fontWeight:600,
+                transition:"background 0.2s",
+              }}>
+                {active?tab.iconOn:tab.iconOff}
+              </div>
+              <span style={{
+                fontSize:10,
+                color:active?C.orange:"rgba(235,235,245,0.45)",
+                fontWeight:active?700:400,
+              }}>
+                {tab.label}
+                {tab.id==="order" && pending.length>0 && (
+                  <span style={{
+                    marginLeft:4, background:C.orange, color:"#000",
+                    borderRadius:6, padding:"0 4px", fontSize:9, fontWeight:800,
+                  }}>{pending.length}</span>
+                )}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+/* ── ActionBtn Helper ── */
+function ActionBtn({icon, label, sub, color, onClick}) {
+  return (
+    <button onClick={onClick} style={{
+      width:"100%", padding:"12px 14px", borderRadius:12, border:"none",
+      background:"#3A3A3C", cursor:"pointer", fontFamily:"inherit",
+      display:"flex", alignItems:"center", gap:12, marginBottom:8,
+    }}>
+      <div style={{
+        width:42, height:42, borderRadius:11,
+        background:color+"22",
+        display:"flex", alignItems:"center", justifyContent:"center",
+        fontSize:20, flexShrink:0,
+      }}>{icon}</div>
+      <div style={{textAlign:"left"}}>
+        <div style={{fontSize:15, fontWeight:600, color:"#fff"}}>{label}</div>
+        {sub && <div style={{fontSize:12, color:"rgba(235,235,245,0.5)", marginTop:1}}>{sub}</div>}
+      </div>
+      <div style={{marginLeft:"auto", fontSize:16, color:"rgba(235,235,245,0.3)"}}>›</div>
+    </button>
+  );
+}
+ENDOFFILE
+echo "Done"
